@@ -5,7 +5,8 @@
   "description": "agent project: job-search",
   "scripts": {
     "check": "tsc --noEmit",
-    "dev": "agent-sdk dev"
+    "dev": "agent-sdk dev",
+    "shortlist": "tsx scripts/shortlist.ts"
   },
   "dependencies": {
     "@grok/agent-sdk": "^0.8.4",
@@ -13,6 +14,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.14.0",
+    "tsx": "^4.20.0",
     "typescript": "6.0.3"
   }
 }

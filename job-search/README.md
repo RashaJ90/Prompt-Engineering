@@ -30,3 +30,20 @@ curl -X POST http://127.0.0.1:3000/v1/dev/schedules/weekday-morning
 ## Shortlist
 
 Each kept job lists title, company, link, and one fit reason. Boards: Drushim and JobMaster. Indeed, Glassdoor, and AllJobs blocked unauthenticated fetches from this environment.
+
+## Local CLI run
+
+On your Mac, from `job-search`:
+
+```bash
+npm install
+npm run shortlist
+```
+
+That command runs one local agent turn, prints the ranked shortlist, and then opens every Drushim and JobMaster listing URL in the default browser. LinkedIn URLs are not opened. Playground, HTTP, hosted deploys, and the weekday schedule do not open a browser.
+
+`npm run shortlist` needs a local Cursor credential for the model turn. Preview the run without opening links:
+
+```bash
+npm run shortlist -- --dry-run
+```
