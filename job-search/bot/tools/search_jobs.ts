@@ -4,6 +4,7 @@ import {
   TARGET_ROLES,
   fetchText,
   keepExperience,
+  keepRecent,
   matchesTargetRole,
   roleFromTitle,
   snippetOf,
@@ -24,7 +25,7 @@ type SearchResult = {
 
 export default defineTool({
   description:
-    "Search LinkedIn, Drushim, and JobMaster for Israel roles: Data Scientist, AI Engineer, Business Analyst, and AI Project Manager. Filters to experience bands that include 4 or 5 years. Returns title, company, link, location, source, experience, and a short snippet.",
+    "Search LinkedIn, Drushim, and JobMaster for Israel roles: Data Scientist, AI Engineer, Business Analyst, and AI Project Manager. Keeps experience bands that include 4 or 5 years and listings posted less than 24 hours ago. Drops a listing when the posted time is missing or older than 24 hours. Returns title, company, link, location, source, experience, postedAt, and a short snippet.",
   inputSchema: z.object({
     roles: z.array(Role).min(1).optional(),
     limitPerRole: z.number().int().min(1).max(12).optional(),
@@ -56,7 +57,8 @@ export default defineTool({
         for (const job of result.value) {
           if (
             !matchesTargetRole(job.title) ||
-            !keepExperience(job.title, job.experience ?? job.snippet)
+            !keepExperience(job.title, job.experience ?? job.snippet) ||
+            !keepRecent(job.postedAt)
           ) {
             dropped += 1;
             continue;
@@ -76,6 +78,7 @@ async function searchLinkedIn(role: TargetRole, cap: number): Promise<JobListing
     new URLSearchParams({
       keywords: role,
       location: "Israel",
+      f_TPR: "r86400",
       start: "0",
     }).toString();
   const html = await fetchText(url);
@@ -92,7 +95,9 @@ async function searchLinkedIn(role: TargetRole, cap: number): Promise<JobListing
     const link =
       card.match(/href="(https:\/\/(?:il\.)?linkedin\.com\/jobs\/view\/[^"?]+)/)?.[1] ??
       (id ? `https://www.linkedin.com/jobs/view/${id}` : null);
+    const postedAt = card.match(/<time[^>]*>([\s\S]*?)<\/time>/)?.[1] ?? null;
     if (!title || !company || !link) continue;
+    if (!keepRecent(postedAt ? stripTags(postedAt) : null)) continue;
     const cleanTitle = stripTags(title);
     let experience: string | null = null;
     let snippet = cleanTitle;
@@ -119,6 +124,7 @@ async function searchLinkedIn(role: TargetRole, cap: number): Promise<JobListing
       source: "linkedin",
       role: roleFromTitle(cleanTitle, role),
       experience,
+      postedAt: postedAt ? stripTags(postedAt) : null,
       snippet,
     });
   }
@@ -145,6 +151,8 @@ async function searchDrushim(role: TargetRole, cap: number): Promise<JobListing[
                     experience?: string;
                     description?: string;
                     jobUrl?: string;
+                    publishedAt?: string;
+                    publishedAtIso?: string;
                   }>;
                 }>;
               };
@@ -163,6 +171,8 @@ async function searchDrushim(role: TargetRole, cap: number): Promise<JobListing[
   for (const row of rows) {
     if (listings.length >= cap) break;
     if (!row.title || !row.companyName || !row.jobUrl) continue;
+    const postedAt = row.publishedAt ?? null;
+    if (!keepRecent(postedAt)) continue;
     const experience = row.experience ?? yearsBand(row.description).label;
     listings.push({
       title: stripTags(row.title),
@@ -174,6 +184,7 @@ async function searchDrushim(role: TargetRole, cap: number): Promise<JobListing[
       source: "drushim",
       role: roleFromTitle(row.title, role),
       experience,
+      postedAt,
       snippet: snippetOf(row.description ?? row.title),
     });
   }
@@ -197,6 +208,10 @@ async function searchJobMaster(role: TargetRole, cap: number): Promise<JobListin
     const location = card.match(/class="jobLocation"[\s\S]*?<a[^>]*>([\s\S]*?)<\/a>/)?.[1];
     if (!title) continue;
     const body = card.slice(card.indexOf(">") + 1);
+    const postedAt =
+      stripTags(card).match(/פורסם\s+לפני\s+\d+\s+\S+|פורסם\s+לפני\s+\S+|פורסם\s+\d{1,2}\/\d{1,2}\/\d{2,4}/)?.[0] ??
+      null;
+    if (!keepRecent(postedAt)) continue;
     listings.push({
       title: stripTags(title),
       company: company ? stripTags(company) : "Unknown",
@@ -205,6 +220,7 @@ async function searchJobMaster(role: TargetRole, cap: number): Promise<JobListin
       source: "jobmaster",
       role: roleFromTitle(stripTags(title), role),
       experience: yearsBand(stripTags(body)).label,
+      postedAt,
       snippet: snippetOf(body),
     });
   }

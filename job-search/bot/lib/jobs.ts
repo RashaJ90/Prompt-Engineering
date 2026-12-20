@@ -15,6 +15,7 @@ export type JobListing = {
   source: string;
   role: TargetRole;
   experience: string | null;
+  postedAt: string | null;
   snippet: string;
 };
 
@@ -119,6 +120,52 @@ export function yearsBand(text: string | null | undefined): {
     return { min: 0, max: 0, label: "no experience" };
   }
   return { min: null, max: null, label: null };
+}
+
+const HOUR_MS = 60 * 60 * 1000;
+
+export function postedAgeHours(text: string | null | undefined, now = Date.now()): number | null {
+  if (!text) return null;
+  const source = decodeHtml(text).toLowerCase();
+  if (/just now|moments? ago|עכשיו|הרגע/.test(source)) return 0;
+
+  const minutes = source.match(
+    /(\d+)\s*(?:minutes?|mins?|דקות|דקה)|(?:minute|דקה)\s+ago|לפני\s+דקה/,
+  );
+  if (minutes) return Number(minutes[1] ?? 1) / 60;
+
+  if (/לפני\s+שעתיים|two hours ago/.test(source)) return 2;
+  if (/(?:an?\s+hour\s+ago)|לפני\s+שעה|(?:^|[^\d])שעה(?:\s|$)/.test(source) && !/\d+\s*שע/.test(source)) {
+    return 1;
+  }
+  const hours = source.match(/(\d+)\s*(?:hours?|hrs?|שעות|שעה)/);
+  if (hours) return Number(hours[1]);
+
+  if (/לפני\s+יומיים|two days ago/.test(source)) return 48;
+  if (/(?:an?\s+day\s+ago)|לפני\s+יום|(?:^|[^\d])יום(?:\s|$)/.test(source) && !/\d+\s*ימ/.test(source)) {
+    return 24;
+  }
+  const days = source.match(/(\d+)\s*(?:days?|ימים|יום)/);
+  if (days) return Number(days[1]) * 24;
+
+  const weeks = source.match(/(\d+)\s*(?:weeks?|שבועות|שבוע)/);
+  if (weeks) return Number(weeks[1]) * 24 * 7;
+  if (/לפני\s+שבוע|a week ago/.test(source)) return 24 * 7;
+
+  const iso = source.match(
+    /\d{4}-\d{2}-\d{2}t\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:z|[+-]\d{2}:?\d{2})?/,
+  );
+  if (iso) {
+    const parsed = Date.parse(iso[0]);
+    if (!Number.isNaN(parsed)) return (now - parsed) / HOUR_MS;
+  }
+
+  return null;
+}
+
+export function keepRecent(postedAt: string | null | undefined, now = Date.now()): boolean {
+  const age = postedAgeHours(postedAt, now);
+  return age !== null && age >= 0 && age < 24;
 }
 
 export function keepExperience(title: string, experienceText: string | null): boolean {

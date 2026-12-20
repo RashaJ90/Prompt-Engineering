@@ -1,6 +1,6 @@
 # Job search agent
 
-Searches Israel job boards for Data Scientist, AI Engineer, Business Analyst, and AI Project Manager roles. It keeps openings that ask for 4+ or 5+ years and returns a ranked shortlist: title, company, link, and a one-line fit reason.
+Searches Israel job boards for Data Scientist, AI Engineer, Business Analyst, and AI Project Manager roles. It keeps openings that ask for 4+ or 5+ years and that were posted less than 24 hours ago. A listing with no posted time, or a posted time older than 24 hours, is dropped. The ranked shortlist is title, company, link, and a one-line fit reason.
 
 ## Trigger it
 
