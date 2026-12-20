@@ -1,0 +1,38 @@
+import { defineEval, includes } from "@grok/agent-sdk/evals";
+
+export default defineEval({
+  tags: ["smoke"],
+  description: "A shortlist request searches jobs and returns ranked posting links.",
+  async test(t) {
+    await t.send(
+      "Find Israel Data Scientist roles for 4+ years experience and return a ranked shortlist.",
+      {
+        stubs: {
+          search_jobs: {
+            output: {
+              jobs: [
+                {
+                  title: "Senior Data Scientist",
+                  company: "Example Analytics",
+                  link: "https://www.drushim.co.il/job/1001/example/",
+                  location: "Tel Aviv",
+                  source: "drushim",
+                  role: "Data Scientist",
+                  experience: "5-6 שנים",
+                  snippet:
+                    "Build evaluation pipelines in Python and PyTorch for production models.",
+                },
+              ],
+              dropped: 2,
+              errors: [],
+            },
+          },
+        },
+      },
+    );
+    t.succeeded();
+    t.calledTool("search_jobs");
+    t.check(t.reply, includes(/Example Analytics/));
+    t.check(t.reply, includes(/https:\/\/www\.drushim\.co\.il\/job\/1001\/example\//));
+  },
+});
