@@ -10,8 +10,6 @@ export default defineAgent({
   },
   hosting: {
     egressDomains: [
-      "www.linkedin.com",
-      "il.linkedin.com",
       "www.drushim.co.il",
       "www.jobmaster.co.il",
     ],

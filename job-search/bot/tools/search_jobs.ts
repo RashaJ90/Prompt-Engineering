@@ -25,7 +25,7 @@ type SearchResult = {
 
 export default defineTool({
   description:
-    "Search LinkedIn, Drushim, and JobMaster for Israel roles: Data Scientist, AI Engineer, Business Analyst, and AI Project Manager. Keeps experience bands that include 4 or 5 years and listings posted less than 24 hours ago. Drops a listing when the posted time is missing or older than 24 hours. Returns title, company, link, location, source, experience, postedAt, and a short snippet.",
+    "Search Drushim and JobMaster for Israel roles: Data Scientist, AI Engineer, Business Analyst, and AI Project Manager. Keeps experience bands that include 4 or 5 years and listings posted less than 24 hours ago. Drops a listing when the posted time is missing or older than 24 hours. Returns title, company, link, location, source, experience, postedAt, and a short snippet.",
   inputSchema: z.object({
     roles: z.array(Role).min(1).optional(),
     limitPerRole: z.number().int().min(1).max(12).optional(),
@@ -40,11 +40,10 @@ export default defineTool({
 
     for (const role of wanted) {
       const boards = await Promise.allSettled([
-        searchLinkedIn(role, cap),
         searchDrushim(role, cap),
         searchJobMaster(role, cap),
       ]);
-      const names = ["linkedin", "drushim", "jobmaster"] as const;
+      const names = ["drushim", "jobmaster"] as const;
       for (const [index, result] of boards.entries()) {
         if (result.status === "rejected") {
           errors.push({
@@ -71,65 +70,6 @@ export default defineTool({
     return { jobs: dedupe(jobs), dropped, errors };
   },
 });
-
-async function searchLinkedIn(role: TargetRole, cap: number): Promise<JobListing[]> {
-  const url =
-    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?" +
-    new URLSearchParams({
-      keywords: role,
-      location: "Israel",
-      f_TPR: "r86400",
-      start: "0",
-    }).toString();
-  const html = await fetchText(url);
-  const cards = html.split(/data-entity-urn="urn:li:jobPosting:/).slice(1);
-  const listings: JobListing[] = [];
-  for (const card of cards) {
-    if (listings.length >= cap) break;
-    const id = card.match(/^(\d+)/)?.[1];
-    const title = card.match(/base-search-card__title[^>]*>([\s\S]*?)<\/h3>/)?.[1];
-    const company = card.match(
-      /base-search-card__subtitle[\s\S]*?<a[^>]*>([\s\S]*?)<\/a>/,
-    )?.[1];
-    const location = card.match(/job-search-card__location[^>]*>([\s\S]*?)<\/span>/)?.[1];
-    const link =
-      card.match(/href="(https:\/\/(?:il\.)?linkedin\.com\/jobs\/view\/[^"?]+)/)?.[1] ??
-      (id ? `https://www.linkedin.com/jobs/view/${id}` : null);
-    const postedAt = card.match(/<time[^>]*>([\s\S]*?)<\/time>/)?.[1] ?? null;
-    if (!title || !company || !link) continue;
-    if (!keepRecent(postedAt ? stripTags(postedAt) : null)) continue;
-    const cleanTitle = stripTags(title);
-    let experience: string | null = null;
-    let snippet = cleanTitle;
-    if (id) {
-      try {
-        const detail = await fetchText(
-          `https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/${id}`,
-        );
-        const body =
-          detail.match(/show-more-less-html__markup[^>]*>([\s\S]*?)<\/div>/)?.[1] ??
-          detail;
-        experience = yearsBand(stripTags(detail)).label;
-        snippet = snippetOf(body);
-      } catch {
-        experience = null;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 250));
-    }
-    listings.push({
-      title: cleanTitle,
-      company: stripTags(company),
-      link: link.split("?")[0] ?? link,
-      location: location ? stripTags(location) : "Israel",
-      source: "linkedin",
-      role: roleFromTitle(cleanTitle, role),
-      experience,
-      postedAt: postedAt ? stripTags(postedAt) : null,
-      snippet,
-    });
-  }
-  return listings;
-}
 
 async function searchDrushim(role: TargetRole, cap: number): Promise<JobListing[]> {
   const url = `https://www.drushim.co.il/jobs/search/${encodeURIComponent(role)}/`;

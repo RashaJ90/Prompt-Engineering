@@ -29,4 +29,4 @@ curl -X POST http://127.0.0.1:3000/v1/dev/schedules/weekday-morning
 
 ## Shortlist
 
-Each kept job lists title, company, link, and one fit reason. Boards: LinkedIn, Drushim, and JobMaster. Indeed, Glassdoor, and AllJobs blocked unauthenticated fetches from this environment.
+Each kept job lists title, company, link, and one fit reason. Boards: Drushim and JobMaster. Indeed, Glassdoor, and AllJobs blocked unauthenticated fetches from this environment.

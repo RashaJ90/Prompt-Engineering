@@ -15,4 +15,4 @@ description: Use when ranking job listings into a shortlist for the Israel data 
 5. Prefer roles that ask for 4+ or 5+ years over roles that only overlap that band.
 6. Deduplicate the same opening across boards. Keep the clearest link.
 7. Return at most 8 jobs, best first. Each item is title, company, link, and one line on why it fits this candidate.
-8. Do not add phone, email, or LinkedIn profile URLs. Job posting links are required.
+8. Rank only Drushim and JobMaster listings. Job posting links are required. Do not add phone, email, or personal profile URLs.
