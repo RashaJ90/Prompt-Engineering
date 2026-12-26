@@ -1,11 +1,17 @@
-export const TARGET_ROLES = [
-  "Data Scientist",
-  "AI Engineer",
-  "Business Analyst",
-  "AI Project Manager",
-] as const;
+import {
+  SEARCH_QUERIES,
+  assignCategory,
+  categoryForQuery,
+  matchesTargetTitle,
+  type CategoryId,
+  type SearchQuery,
+} from "./categories.js";
 
-export type TargetRole = (typeof TARGET_ROLES)[number];
+export { SEARCH_QUERIES, type CategoryId, type SearchQuery };
+
+export const TARGET_ROLES = SEARCH_QUERIES;
+
+export type TargetRole = SearchQuery;
 
 export type JobListing = {
   title: string;
@@ -13,7 +19,7 @@ export type JobListing = {
   link: string;
   location: string;
   source: string;
-  role: TargetRole;
+  role: CategoryId;
   experience: string | null;
   postedAt: string | null;
   snippet: string;
@@ -21,7 +27,7 @@ export type JobListing = {
 
 export type SourceError = {
   source: string;
-  role: TargetRole;
+  role: CategoryId;
   error: string;
 };
 
@@ -79,7 +85,7 @@ export function listing(input: {
   link: string;
   location?: string | null;
   source: string;
-  role: TargetRole;
+  role: CategoryId | TargetRole | string;
   experience?: string | null;
   postedAt?: string | null;
   snippet?: string | null;
@@ -88,16 +94,20 @@ export function listing(input: {
   if (!link || !input.title.trim()) return null;
   const location = input.location?.trim() || "Israel";
   if (!isIsraelLocation(location)) return null;
+  const role =
+    input.role === "ai-engineering" || input.role === "ai-product" || input.role === "ai-strategy"
+      ? input.role
+      : roleFromTitle(input.title, input.role);
   return {
     title: stripTags(input.title),
     company: stripTags(input.company) || "Unknown",
     link,
     location: stripTags(location),
     source: input.source,
-    role: input.role,
+    role,
     experience: input.experience ?? yearsBand(input.snippet ?? input.title).label,
     postedAt: input.postedAt ?? null,
-    snippet: snippetOf(input.snippet ?? input.title),
+    snippet: snippetOf(input.snippet ?? input.title, 700),
   };
 }
 
@@ -127,9 +137,7 @@ export function stripTags(value: string): string {
 }
 
 export function matchesTargetRole(title: string): boolean {
-  return /data scientist|data science|מדען.?נתונים|ai engineer|machine learning|ml engineer|llm engineer|business analyst|אנליסט(?:\/ית)?\s*עסק|אנליסט עסק|project manager|program manager|מנהל(?:\/ת)?\s*פרויקט/i.test(
-    title,
-  );
+  return matchesTargetTitle(title);
 }
 
 export function yearsBand(text: string | null | undefined): {
@@ -276,19 +284,6 @@ export function snippetOf(text: string, max = 280): string {
   return clean.length <= max ? clean : `${clean.slice(0, max - 1)}…`;
 }
 
-export function roleFromTitle(title: string, fallback: TargetRole): TargetRole {
-  const value = title.toLowerCase();
-  if (/project manager|program manager|technical program/.test(value)) {
-    return "AI Project Manager";
-  }
-  if (/business analyst|אנליסט/.test(value) && !/data scientist|מדען/.test(value)) {
-    return "Business Analyst";
-  }
-  if (/ai engineer|machine learning engineer|ml engineer|llm engineer/.test(value)) {
-    return "AI Engineer";
-  }
-  if (/data scientist|מדען.?נתונים|data science/.test(value)) {
-    return "Data Scientist";
-  }
-  return fallback;
+export function roleFromTitle(title: string, fallback: TargetRole | string): CategoryId {
+  return assignCategory(title, title) ?? categoryForQuery(fallback);
 }

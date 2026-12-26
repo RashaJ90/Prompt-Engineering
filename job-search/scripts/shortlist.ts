@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { listingUrls, openListingUrls } from "./open-links.js";
 
 const MESSAGE =
-  "Give me a ranked shortlist of matching jobs in Israel. Keep 4+ or 5+ years and listings posted less than 24 hours ago. Do not use LinkedIn.";
+  "Give me a ranked shortlist of matching jobs in Israel. Search the three categories: AI Engineering & Solutions, AI Product & Information Systems, and AI Strategy, Architecture & Transformation. Match each category's titles and selling points. Keep 4+ or 5+ years and listings posted less than 24 hours ago. Do not use LinkedIn. Return the three category headings, and under each heading list the job links found for that category. A job appears in one best-fit category. Keep a one-line fit reason when it still fits.";
 
 type RunJson = {
   ok?: boolean;

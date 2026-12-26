@@ -1,3 +1,4 @@
+import { hebrewSearchTerm, matchesTargetTitle } from "./categories.js";
 import {
   cleanListingUrl,
   fetchJson,
@@ -338,7 +339,7 @@ async function searchJobScouter(roles: TargetRole[], cap: number): Promise<JobLi
   for (const role of roles) {
     const html = await fetchText(`https://job-scouter.com/en/search?q=${encodeURIComponent(role)}`);
     const cards = html.match(/<article class="jcard"[\s\S]*?<\/article>/g) ?? [];
-    if (cards.length === 0) throw new Error("Job Scouter search returned no listing cards");
+    if (cards.length === 0) continue;
     let kept = 0;
     for (const card of cards) {
       if (kept >= cap) break;
@@ -483,7 +484,7 @@ async function searchSqlink(roles: TargetRole[], cap: number): Promise<JobListin
         link: href,
         location: "Israel",
         source: "sqlink",
-        role: roleFromTitle(stripTags(title), roles[0] ?? "Data Scientist"),
+        role: roleFromTitle(stripTags(title), roles[0] ?? "AI Engineer"),
         postedAt: card.match(/\d{1,2}\/\d{1,2}\/\d{4}/)?.[0] ?? null,
         snippet: card,
       });
@@ -496,7 +497,12 @@ async function searchSqlink(roles: TargetRole[], cap: number): Promise<JobListin
 async function searchNisha(roles: TargetRole[], cap: number): Promise<JobListing[]> {
   const listings: JobListing[] = [];
   for (const role of roles) {
-    const html = await fetchText(`https://www.nisha.co.il/?s=${encodeURIComponent(role)}`);
+    let html = "";
+    try {
+      html = await fetchText(`https://www.nisha.co.il/?s=${encodeURIComponent(role)}`);
+    } catch {
+      continue;
+    }
     const cards = html.split('class="item-job').slice(1);
     let kept = 0;
     for (const card of cards) {
@@ -570,7 +576,7 @@ async function searchOrs(_roles: TargetRole[], cap: number): Promise<JobListing[
       link: `https://www.ors.co.il/job/${id}/`,
       location: "Israel",
       source: "ors",
-      role: roleFromTitle(title, "Business Analyst"),
+      role: roleFromTitle(title, "AI Business Analyst"),
       postedAt: null,
       snippet: title,
     });
@@ -598,7 +604,7 @@ async function searchGstat(_roles: TargetRole[], cap: number): Promise<JobListin
       link: href,
       location: "Israel",
       source: "gstat",
-      role: roleFromTitle(title, "Data Scientist"),
+      role: roleFromTitle(title, "AI Engineer"),
       postedAt: null,
       snippet: after,
     });
@@ -662,10 +668,7 @@ async function searchGraphqlBoard(
 
 function searchTerm(source: string, role: TargetRole): string {
   if (source !== "manpower") return role;
-  if (role === "Data Scientist") return "מדען נתונים";
-  if (role === "Business Analyst") return "אנליסט עסקי";
-  if (role === "AI Project Manager") return "מנהל פרויקטים";
-  return role;
+  return hebrewSearchTerm(role);
 }
 
 async function searchAidoc(roles: TargetRole[], cap: number): Promise<JobListing[]> {
@@ -848,9 +851,7 @@ async function searchMicrosoft(roles: TargetRole[], _cap: number): Promise<JobLi
 }
 
 function matchesTargetRoleSafe(title: string): boolean {
-  return /data scientist|data science|ai engineer|business analyst|project manager|machine learning|מדען|אנליסט|פרויקט/i.test(
-    title,
-  );
+  return matchesTargetTitle(title);
 }
 
 function decodeXml(value: string): string {
