@@ -51,6 +51,56 @@ export async function fetchText(url: string): Promise<string> {
   throw new Error(lastError);
 }
 
+export async function fetchJson<T>(
+  url: string,
+  init: { method?: string; body?: string; headers?: Record<string, string> } = {},
+): Promise<T> {
+  const response = await fetch(url, {
+    method: init.method ?? "GET",
+    headers: {
+      "user-agent": USER_AGENT,
+      accept: "application/json",
+      ...(init.body ? { "content-type": "application/json" } : {}),
+      ...init.headers,
+    },
+    body: init.body,
+    redirect: "follow",
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) {
+    throw new Error(`${response.status} ${response.statusText} for ${url}`);
+  }
+  return (await response.json()) as T;
+}
+
+export function listing(input: {
+  title: string;
+  company: string;
+  link: string;
+  location?: string | null;
+  source: string;
+  role: TargetRole;
+  experience?: string | null;
+  postedAt?: string | null;
+  snippet?: string | null;
+}): JobListing | null {
+  const link = cleanListingUrl(input.link);
+  if (!link || !input.title.trim()) return null;
+  const location = input.location?.trim() || "Israel";
+  if (!isIsraelLocation(location)) return null;
+  return {
+    title: stripTags(input.title),
+    company: stripTags(input.company) || "Unknown",
+    link,
+    location: stripTags(location),
+    source: input.source,
+    role: input.role,
+    experience: input.experience ?? yearsBand(input.snippet ?? input.title).label,
+    postedAt: input.postedAt ?? null,
+    snippet: snippetOf(input.snippet ?? input.title),
+  };
+}
+
 export function decodeHtml(value: string): string {
   return value
     .replace(/&nbsp;/gi, " ")
@@ -77,7 +127,7 @@ export function stripTags(value: string): string {
 }
 
 export function matchesTargetRole(title: string): boolean {
-  return /data scientist|data science|מדען.?נתונים|ai engineer|machine learning|ml engineer|llm engineer|business analyst|אנליסט.?עסק|project manager|program manager|מנהל.?פרויקט/i.test(
+  return /data scientist|data science|מדען.?נתונים|ai engineer|machine learning|ml engineer|llm engineer|business analyst|אנליסט(?:\/ית)?\s*עסק|אנליסט עסק|project manager|program manager|מנהל(?:\/ת)?\s*פרויקט/i.test(
     title,
   );
 }
@@ -156,11 +206,52 @@ export function postedAgeHours(text: string | null | undefined, now = Date.now()
     /\d{4}-\d{2}-\d{2}t\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:z|[+-]\d{2}:?\d{2})?/,
   );
   if (iso) {
-    const parsed = Date.parse(iso[0]);
+    const stamp = /(?:z|[+-]\d{2}:?\d{2})$/.test(iso[0]) ? iso[0] : `${iso[0]}z`;
+    const parsed = Date.parse(stamp);
     if (!Number.isNaN(parsed)) return (now - parsed) / HOUR_MS;
   }
 
+  const rfc = source.match(
+    /(?:mon|tue|wed|thu|fri|sat|sun),?\s+\d{1,2}\s+[a-z]{3}\s+\d{4}\s+\d{2}:\d{2}(?::\d{2})?\s+(?:gmt|utc|[+-]\d{4})/,
+  );
+  if (rfc) {
+    const parsed = Date.parse(rfc[0]);
+    if (!Number.isNaN(parsed)) return (now - parsed) / HOUR_MS;
+  }
+
+  if (/^\d{12,13}$/.test(source.trim())) {
+    const parsed = Number(source.trim());
+    if (parsed > 1_000_000_000_000) return (now - parsed) / HOUR_MS;
+  }
+
   return null;
+}
+
+const TRACKING_PARAM =
+  /^(utm_|fbclid$|gclid$|gbraid$|wbraid$|msclkid$|mc_cid$|mc_eid$|igshid$|yclid$|_hsenc$|_hsmi$|mkt_tok$|vero_id$)/i;
+
+export function cleanListingUrl(raw: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+  const host = url.hostname.toLowerCase();
+  if (host === "linkedin.com" || host.endsWith(".linkedin.com")) return null;
+  for (const key of [...url.searchParams.keys()]) {
+    if (TRACKING_PARAM.test(key)) url.searchParams.delete(key);
+  }
+  url.hash = "";
+  return url.toString();
+}
+
+export function isIsraelLocation(location: string | null | undefined): boolean {
+  if (!location) return true;
+  return /israel|ישראל|tel aviv|jerusalem|haifa|herzliya|ra'?anana|ramat gan|petah|yokne'?am|beer sheva|netanya|rehovot|tlv|center|מרכז|ירושלים|תל אביב|חיפה|רעננה|הרצליה/i.test(
+    location,
+  );
 }
 
 export function keepRecent(postedAt: string | null | undefined, now = Date.now()): boolean {

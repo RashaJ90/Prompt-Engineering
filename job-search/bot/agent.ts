@@ -1,4 +1,5 @@
 import { defineAgent } from "@grok/agent-sdk";
+import { EGRESS_DOMAINS } from "./lib/sources.js";
 
 export default defineAgent({
   model: {
@@ -9,9 +10,6 @@ export default defineAgent({
     ],
   },
   hosting: {
-    egressDomains: [
-      "www.drushim.co.il",
-      "www.jobmaster.co.il",
-    ],
+    egressDomains: EGRESS_DOMAINS,
   },
 });

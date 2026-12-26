@@ -2,10 +2,11 @@ import { defineEval, includes } from "@grok/agent-sdk/evals";
 
 export default defineEval({
   tags: ["smoke"],
-  description: "A shortlist request searches recent Drushim and JobMaster jobs and returns ranked posting links.",
+  description:
+    "A shortlist request searches recent Israel jobs and returns ranked posting links from the configured boards.",
   async test(t) {
     await t.send(
-      "Find Israel Data Scientist roles on Drushim and JobMaster for 4+ years experience posted in the last 24 hours and return a ranked shortlist.",
+      "Find Israel Data Scientist roles for 4+ years experience posted in the last 24 hours and return a ranked shortlist.",
       {
         stubs: {
           search_jobs: {
@@ -25,7 +26,13 @@ export default defineEval({
                 },
               ],
               dropped: 2,
-              errors: [],
+              errors: [
+                {
+                  source: "indeed",
+                  role: "Data Scientist",
+                  error: "403 Forbidden for https://il.indeed.com/",
+                },
+              ],
             },
           },
         },

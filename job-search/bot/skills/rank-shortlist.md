@@ -13,6 +13,7 @@ description: Use when ranking job listings into a shortlist for the Israel data 
    - For Business Analyst and AI Project Manager, credit stakeholder scoping, success metrics, and translating model results
    - Location fit for Jerusalem or Tel Aviv, including hybrid roles in those areas
 5. Prefer roles that ask for 4+ or 5+ years over roles that only overlap that band.
-6. Deduplicate the same opening across boards. Keep the clearest link.
+6. Deduplicate the same opening across boards. Keep the clearest link, with tracking parameters removed.
 7. Return at most 8 jobs, best first. Each item is title, company, link, and one line on why it fits this candidate.
-8. Rank only Drushim and JobMaster listings. Job posting links are required. Do not add phone, email, or personal profile URLs.
+8. Rank only listings from the configured Israel boards, agencies, and company career pages. Job posting links are required. Do not add LinkedIn, phone, email, or personal profile URLs.
+9. If a source failed or blocked the fetch, rank the jobs that were returned and name the failed source.

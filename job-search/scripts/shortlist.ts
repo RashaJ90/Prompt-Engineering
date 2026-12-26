@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { listingUrls, openListingUrls } from "./open-links.js";
 
 const MESSAGE =
-  "Give me a ranked shortlist of matching jobs in Israel. Use only Drushim and JobMaster. Keep 4+ or 5+ years and listings posted less than 24 hours ago.";
+  "Give me a ranked shortlist of matching jobs in Israel. Keep 4+ or 5+ years and listings posted less than 24 hours ago. Do not use LinkedIn.";
 
 type RunJson = {
   ok?: boolean;

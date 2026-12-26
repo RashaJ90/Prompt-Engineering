@@ -1,11 +1,6 @@
 import { spawn } from "node:child_process";
-
-const ALLOWED_HOSTS = new Set([
-  "drushim.co.il",
-  "www.drushim.co.il",
-  "jobmaster.co.il",
-  "www.jobmaster.co.il",
-]);
+import { cleanListingUrl } from "../bot/lib/jobs.js";
+import { hostAllowed } from "../bot/lib/sources.js";
 
 export type OpenResult = {
   opened: string[];
@@ -18,21 +13,18 @@ export function listingUrls(text: string): string[] {
   const unique: string[] = [];
   const seen = new Set<string>();
   for (const raw of found) {
-    const cleaned = raw.replace(/[.,;:]+$/, "");
-    let url: URL;
+    const cleaned = cleanListingUrl(raw.replace(/[.,;:]+$/, ""));
+    if (!cleaned) continue;
+    let host: string;
     try {
-      url = new URL(cleaned);
+      host = new URL(cleaned).hostname.toLowerCase();
     } catch {
       continue;
     }
-    if (url.protocol !== "https:" && url.protocol !== "http:") continue;
-    const host = url.hostname.toLowerCase();
-    if (host === "linkedin.com" || host.endsWith(".linkedin.com")) continue;
-    if (!ALLOWED_HOSTS.has(host)) continue;
-    const href = url.toString();
-    if (seen.has(href)) continue;
-    seen.add(href);
-    unique.push(href);
+    if (!hostAllowed(host)) continue;
+    if (seen.has(cleaned)) continue;
+    seen.add(cleaned);
+    unique.push(cleaned);
   }
   return unique;
 }
@@ -42,10 +34,10 @@ export async function openListingUrls(
   options: { dryRun?: boolean; platform?: NodeJS.Platform } = {},
 ): Promise<OpenResult> {
   const allowed = listingUrls(urls.join("\n"));
-  const skipped = urls.filter((url) => !allowed.includes(url));
+  const skipped = urls.filter((url) => !allowed.includes(cleanListingUrl(url) ?? url));
   const platform = options.platform ?? process.platform;
   if (allowed.length === 0) {
-    return { opened: [], skipped, reason: "no Drushim or JobMaster links" };
+    return { opened: [], skipped, reason: "no allowed listing links" };
   }
   if (options.dryRun) {
     return { opened: [], skipped: [...skipped, ...allowed], reason: "dry-run" };

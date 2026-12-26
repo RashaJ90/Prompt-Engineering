@@ -1,6 +1,7 @@
 import { defineTool } from "@grok/agent-sdk/tools";
 import * as z from "zod/v4";
-import { fetchText, snippetOf, stripTags, yearsBand } from "../lib/jobs.js";
+import { cleanListingUrl, fetchText, snippetOf, stripTags, yearsBand } from "../lib/jobs.js";
+import { hostAllowed } from "../lib/sources.js";
 
 type JobDetail = {
   link: string;
@@ -14,23 +15,27 @@ type JobDetail = {
 
 export default defineTool({
   description:
-    "Fetch one job posting URL from Drushim or JobMaster and return title, company, experience years, and a short excerpt. Use this when search_jobs left years or fit details empty.",
+    "Fetch one job posting URL from an allowed Israel board or career page and return title, company, experience years, and a short excerpt. Use this when search_jobs left years or fit details empty. LinkedIn URLs are rejected.",
   inputSchema: z.object({
     url: z.string().url(),
   }),
   effect: "read",
   async execute({ url }): Promise<JobDetail> {
-    const host = new URL(url).hostname.replace(/^www\./, "");
-    if (host !== "drushim.co.il" && host !== "jobmaster.co.il") {
-      throw new Error("fetch_job only reads Drushim or JobMaster posting URLs");
+    const cleaned = cleanListingUrl(url);
+    if (!cleaned) {
+      throw new Error("fetch_job only reads non-LinkedIn http(s) posting URLs");
+    }
+    const host = new URL(cleaned).hostname;
+    if (!hostAllowed(host)) {
+      throw new Error("fetch_job only reads posting URLs from the configured job sources");
     }
 
-    const html = await fetchText(url);
+    const html = await fetchText(cleaned);
     const description = descriptionOf(html);
     const text = stripTags(description ?? html);
     const band = yearsBand(text);
     return {
-      link: url,
+      link: cleaned,
       title:
         firstMatch(html, /<h1[^>]*>([\s\S]*?)<\/h1>/i) ??
         firstMatch(html, /class="CardHeader[^"]*"[^>]*>([^<]+)/) ??
