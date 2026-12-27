@@ -30,11 +30,7 @@ const BLOCKED: Array<{ id: string; url: string }> = [
   { id: "jobinfo", url: "https://www.jobinfo.co.il/" },
   { id: "talentplace", url: "https://talentplace.co.il/" },
   { id: "ibex", url: "https://www.ibex-ai.com/careers/" },
-  { id: "briya", url: "https://briya.com/careers/" },
   { id: "cps", url: "https://www.cps.co.il/search_page/?free_text=Data%20Scientist" },
-  { id: "adecco", url: "https://www.adecco.co.il/" },
-  { id: "nvidia", url: "https://www.nvidia.com/en-us/about-nvidia/careers/" },
-  { id: "ibm", url: "https://www.ibm.com/careers/search" },
 ];
 
 export const EGRESS_DOMAINS = [
@@ -80,11 +76,13 @@ export const EGRESS_DOMAINS = [
   "talentplace.co.il",
   "www.ibex-ai.com",
   "briya.com",
+  "briya.careers.hibob.com",
   "www.cps.co.il",
-  "www.adecco.co.il",
-  "staffin.co.il",
-  "www.nvidia.com",
+  "www.adecco.com",
+  "jobs.nvidia.com",
   "www.ibm.com",
+  "www-api.ibm.com",
+  "careers.ibm.com",
 ];
 
 export const SOURCE_HOSTS = [
@@ -155,16 +153,16 @@ export const SOURCE_HOSTS = [
   "www.ibex-ai.com",
   "briya.com",
   "www.briya.com",
+  "briya.careers.hibob.com",
   "cps.co.il",
   "www.cps.co.il",
-  "adecco.co.il",
-  "www.adecco.co.il",
-  "staffin.co.il",
-  "nvidia.com",
-  "www.nvidia.com",
+  "adecco.com",
+  "www.adecco.com",
   "jobs.nvidia.com",
   "ibm.com",
   "www.ibm.com",
+  "www-api.ibm.com",
+  "careers.ibm.com",
 ];
 
 export function hostAllowed(hostname: string): boolean {
@@ -231,6 +229,10 @@ const PARSERS: SourceSearch[] = [
   { id: "mobileye", hosts: ["mobileye.com"], search: searchMobileye },
   { id: "paloalto", hosts: ["paloaltonetworks.com"], search: searchPaloAlto },
   { id: "microsoft", hosts: ["microsoft.com"], search: searchMicrosoft },
+  { id: "briya", hosts: ["briya.com", "hibob.com"], search: searchBriya },
+  { id: "adecco", hosts: ["adecco.com"], search: searchAdecco },
+  { id: "nvidia", hosts: ["jobs.nvidia.com"], search: searchNvidia },
+  { id: "ibm", hosts: ["ibm.com", "careers.ibm.com"], search: searchIbm },
 ];
 
 async function probeBlocked(id: string, url: string): Promise<JobListing[]> {
@@ -241,7 +243,7 @@ async function probeBlocked(id: string, url: string): Promise<JobListing[]> {
   if (id === "secrethunter") {
     throw new Error("Secret Hunter job search requires verification; the public page has no listings");
   }
-  if (id === "cps" || id === "adecco" || id === "nvidia" || id === "ibm") {
+  if (id === "cps") {
     throw new Error(`${id} page loaded but no job listings were present in the unauthenticated response`);
   }
   throw new Error(`${id} returned a page without usable job listings`);
@@ -803,6 +805,222 @@ async function searchPaloAlto(roles: TargetRole[], cap: number): Promise<JobList
       listings.push(item);
       kept += 1;
     }
+  }
+  return listings;
+}
+
+async function searchBriya(_roles: TargetRole[], _cap: number): Promise<JobListing[]> {
+  const html = await fetchText("https://briya.com/careers/");
+  const locations = new Map<string, string>();
+  for (const block of html.split('class="job"').slice(1)) {
+    const title = stripTags(block.match(/job-title">([\s\S]*?)<\/h2>/)?.[1] ?? "");
+    const location = stripTags(block.match(/class="location">([\s\S]*?)<\/div>/)?.[1] ?? "");
+    if (title) locations.set(title.toLowerCase(), location);
+  }
+
+  const xml = await fetchText("https://briya.com/careers/feed/");
+  const items = xml.match(/<item>[\s\S]*?<\/item>/g) ?? [];
+  const listings: JobListing[] = [];
+  for (const item of items) {
+    const title = decodeXml(item.match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? "");
+    const href = decodeXml(item.match(/<link>([\s\S]*?)<\/link>/)?.[1] ?? "");
+    const guid = decodeXml(item.match(/<guid[^>]*>([\s\S]*?)<\/guid>/)?.[1] ?? "");
+    const postedAt = decodeXml(item.match(/<pubDate>([\s\S]*?)<\/pubDate>/)?.[1] ?? "") || null;
+    const description = decodeXml(item.match(/<content:encoded>([\s\S]*?)<\/content:encoded>/)?.[1] ?? item);
+    if (!title) continue;
+    const link =
+      href && !/^https:\/\/briya\.careers\.hibob\.com\/jobs\/?$/.test(href) ? href : guid || href;
+    const location = locations.get(title.toLowerCase()) || "Israel";
+    const job = listing({
+      title,
+      company: "Briya",
+      link,
+      location: location || "Tel Aviv",
+      source: "briya",
+      role: roleFromTitle(title, "AI Engineer"),
+      postedAt,
+      snippet: description || title,
+    });
+    if (job) listings.push(job);
+  }
+  if (listings.length === 0) {
+    throw new Error("Briya careers page returned no job listings");
+  }
+  return listings;
+}
+
+async function searchAdecco(roles: TargetRole[], cap: number): Promise<JobListing[]> {
+  const listings: JobListing[] = [];
+  const seen = new Set<string>();
+  const queries = ["Israel", ...roles];
+  for (const query of queries) {
+    let kept = 0;
+    for (let range = 0; range < 30 && kept < cap; range += 10) {
+      const data = await fetchJson<{
+        jobs?: Array<{
+          jobTitle?: string;
+          jobLocation?: string;
+          countryId?: string;
+          jobDescriptionUrl?: string;
+          postedDate?: string;
+          expDurationTitle?: string;
+          description?: string;
+        }>;
+      }>("https://www.adecco.com/api/data/jobs/summarized", {
+        method: "POST",
+        body: JSON.stringify({
+          baseSearchQuery: "",
+          filtersToDisplay: "",
+          selectedFilters: "",
+          queryString: query,
+          range,
+          siteName: "AdeccoUS",
+          brand: "adecco",
+          countryCookie: "US",
+          langCookie: "en-US",
+        }),
+        headers: { referer: "https://www.adecco.com/en-us/job-search" },
+      });
+      const jobs = data.jobs ?? [];
+      if (jobs.length === 0) break;
+      for (const row of jobs) {
+        if (kept >= cap) break;
+        const title = row.jobTitle?.trim();
+        const link = row.jobDescriptionUrl;
+        if (!title || !link || seen.has(link)) continue;
+        const location = [row.jobLocation, row.countryId].filter(Boolean).join(" ");
+        const job = listing({
+          title,
+          company: "Adecco",
+          link,
+          location,
+          source: "adecco",
+          role: roleFromTitle(title, query === "Israel" ? "AI Engineer" : query),
+          experience: row.expDurationTitle ?? null,
+          postedAt: row.postedDate ?? null,
+          snippet: row.description ?? title,
+        });
+        if (!job) continue;
+        seen.add(link);
+        listings.push(job);
+        kept += 1;
+      }
+    }
+  }
+  return listings;
+}
+
+async function searchNvidia(roles: TargetRole[], cap: number): Promise<JobListing[]> {
+  const listings: JobListing[] = [];
+  const seen = new Set<string>();
+  for (const role of roles) {
+    let kept = 0;
+    for (let start = 0; start < 30 && kept < cap; start += 10) {
+      const data = await fetchJson<{
+        data?: {
+          positions?: Array<{
+            name?: string;
+            locations?: string[];
+            postedTs?: number;
+            positionUrl?: string;
+          }>;
+        };
+      }>(
+        `https://jobs.nvidia.com/api/pcsx/search?domain=nvidia.com&location=israel&sort_by=timestamp&start=${start}&num=10&query=${encodeURIComponent(role)}`,
+      );
+      const positions = data.data?.positions ?? [];
+      if (positions.length === 0) break;
+      let olderThanDay = false;
+      for (const position of positions) {
+        if (kept >= cap) break;
+        const title = position.name?.trim();
+        const path = position.positionUrl;
+        if (!title || !path) continue;
+        const postedAt =
+          typeof position.postedTs === "number"
+            ? new Date(position.postedTs * 1000).toISOString()
+            : null;
+        if (postedAt && Date.now() - Date.parse(postedAt) >= 24 * 60 * 60 * 1000) {
+          olderThanDay = true;
+        }
+        const location = (position.locations ?? []).join("; ");
+        if (!/israel/i.test(location)) continue;
+        const link = path.startsWith("http") ? path : `https://jobs.nvidia.com${path}`;
+        if (seen.has(link)) continue;
+        const job = listing({
+          title,
+          company: "NVIDIA",
+          link,
+          location,
+          source: "nvidia",
+          role: roleFromTitle(title, role),
+          postedAt,
+          snippet: title,
+        });
+        if (!job) continue;
+        seen.add(link);
+        listings.push(job);
+        kept += 1;
+      }
+      if (olderThanDay) break;
+    }
+  }
+  if (listings.length === 0) {
+    throw new Error("NVIDIA Israel careers search returned no job listings");
+  }
+  return listings;
+}
+
+async function searchIbm(roles: TargetRole[], cap: number): Promise<JobListing[]> {
+  const listings: JobListing[] = [];
+  const seen = new Set<string>();
+  const queries = ["", ...roles];
+  for (const query of queries) {
+    const data = await fetchJson<{
+      resultset?: {
+        searchresults?: {
+          searchresultlist?: Array<{
+            title?: string;
+            url?: string;
+            description?: string;
+            docattributes?: Array<Record<string, string>>;
+          }>;
+        };
+      };
+    }>(
+      `https://www-api.ibm.com/search/api/v2/ibmcom/appid/careers/responseFormat/json?scope=careers2&rmdt=ALL&appid=careers&query=${encodeURIComponent(query)}&fr=0&nr=20&page=1&filter=${encodeURIComponent("field_keyword_05:Israel")}`,
+    );
+    let kept = 0;
+    for (const row of data.resultset?.searchresults?.searchresultlist ?? []) {
+      if (kept >= cap) break;
+      const attrs = Object.assign({}, ...(row.docattributes ?? [])) as Record<string, string>;
+      const title = row.title?.trim();
+      const link = row.url;
+      if (!title || !link || seen.has(link)) continue;
+      const country = attrs.country ?? "";
+      const place = attrs.field_keyword_19 || attrs.field_keyword_21 || "";
+      if (country && country.toLowerCase() !== "il" && !/israel/i.test(`${place} ${attrs.field_keyword_05 ?? ""}`)) {
+        continue;
+      }
+      const location = `${place} Israel`.trim();
+      const job = listing({
+        title,
+        company: "IBM",
+        link,
+        location,
+        source: "ibm",
+        role: roleFromTitle(title, query || "AI Engineer"),
+        postedAt: attrs.dcdate ?? null,
+        snippet: row.description ?? title,
+      });
+      if (!job) continue;
+      seen.add(link);
+      listings.push(job);
+      kept += 1;
+    }
+  }
+  if (listings.length === 0) {
+    throw new Error("IBM Israel careers search returned no job listings");
   }
   return listings;
 }
