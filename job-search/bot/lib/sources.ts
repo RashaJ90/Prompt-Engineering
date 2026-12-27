@@ -84,6 +84,7 @@ export const EGRESS_DOMAINS = [
   "www-api.ibm.com",
   "careers.ibm.com",
   "careers.qualcomm.com",
+  "cybord.ai",
 ];
 
 export const SOURCE_HOSTS = [
@@ -166,6 +167,8 @@ export const SOURCE_HOSTS = [
   "careers.ibm.com",
   "qualcomm.com",
   "careers.qualcomm.com",
+  "cybord.ai",
+  "www.cybord.ai",
 ];
 
 export function hostAllowed(hostname: string): boolean {
@@ -237,6 +240,7 @@ const PARSERS: SourceSearch[] = [
   { id: "nvidia", hosts: ["jobs.nvidia.com"], search: searchNvidia },
   { id: "ibm", hosts: ["ibm.com", "careers.ibm.com"], search: searchIbm },
   { id: "qualcomm", hosts: ["qualcomm.com", "careers.qualcomm.com"], search: searchQualcomm },
+  { id: "cybord", hosts: ["cybord.ai"], search: searchCybord },
 ];
 
 async function probeBlocked(id: string, url: string): Promise<JobListing[]> {
@@ -971,6 +975,47 @@ async function searchNvidia(roles: TargetRole[], cap: number): Promise<JobListin
   }
   if (listings.length === 0) {
     throw new Error("NVIDIA Israel careers search returned no job listings");
+  }
+  return listings;
+}
+
+async function searchCybord(roles: TargetRole[], _cap: number): Promise<JobListing[]> {
+  const html = await fetchText("https://cybord.ai/career/");
+  const cards = html.match(/<div class="flex-4 box career-[\s\S]*?<\/a>/g) ?? [];
+  const listings: JobListing[] = [];
+  for (const card of cards) {
+    const locationKey = card.match(/data-location="([^"]+)"/)?.[1] ?? "";
+    const locationText = stripTags(card.match(/class="location">([^<]+)</)?.[1] ?? "");
+    const location = locationText || locationKey;
+    if (!/israel/i.test(location) && locationKey.toLowerCase() !== "israel") continue;
+    const title = stripTags(card.match(/<h3>([\s\S]*?)<\/h3>/)?.[1] ?? "");
+    const href = card.match(/href="(https:\/\/cybord\.ai\/careers\/[^"]+)"/)?.[1];
+    if (!title || !href) continue;
+    let snippet = title;
+    let postedAt: string | null = null;
+    try {
+      const page = await fetchText(href);
+      postedAt = page.match(/article:modified_time" content="([^"]+)"/)?.[1] ?? null;
+      const requirements = page.match(/Requirements[\s\S]{0,1500}/)?.[0];
+      const body = requirements ?? page.match(/section-career-single[\s\S]*?<\/section>/)?.[0] ?? page;
+      snippet = stripTags(body).slice(0, 700) || title;
+    } catch {
+      snippet = title;
+    }
+    const job = listing({
+      title,
+      company: "Cybord",
+      link: href,
+      location: /israel/i.test(location) ? location : "Israel",
+      source: "cybord",
+      role: roleFromTitle(title, roles[0] ?? "AI Engineer"),
+      postedAt,
+      snippet,
+    });
+    if (job) listings.push(job);
+  }
+  if (listings.length === 0) {
+    throw new Error("Cybord careers page returned no Israel job listings");
   }
   return listings;
 }
