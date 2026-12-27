@@ -83,6 +83,7 @@ export const EGRESS_DOMAINS = [
   "www.ibm.com",
   "www-api.ibm.com",
   "careers.ibm.com",
+  "careers.qualcomm.com",
 ];
 
 export const SOURCE_HOSTS = [
@@ -163,6 +164,8 @@ export const SOURCE_HOSTS = [
   "www.ibm.com",
   "www-api.ibm.com",
   "careers.ibm.com",
+  "qualcomm.com",
+  "careers.qualcomm.com",
 ];
 
 export function hostAllowed(hostname: string): boolean {
@@ -233,6 +236,7 @@ const PARSERS: SourceSearch[] = [
   { id: "adecco", hosts: ["adecco.com"], search: searchAdecco },
   { id: "nvidia", hosts: ["jobs.nvidia.com"], search: searchNvidia },
   { id: "ibm", hosts: ["ibm.com", "careers.ibm.com"], search: searchIbm },
+  { id: "qualcomm", hosts: ["qualcomm.com", "careers.qualcomm.com"], search: searchQualcomm },
 ];
 
 async function probeBlocked(id: string, url: string): Promise<JobListing[]> {
@@ -967,6 +971,57 @@ async function searchNvidia(roles: TargetRole[], cap: number): Promise<JobListin
   }
   if (listings.length === 0) {
     throw new Error("NVIDIA Israel careers search returned no job listings");
+  }
+  return listings;
+}
+
+async function searchQualcomm(roles: TargetRole[], cap: number): Promise<JobListing[]> {
+  const listings: JobListing[] = [];
+  const seen = new Set<string>();
+  const limit = Math.max(cap * roles.length, cap);
+  for (let start = 0; start < 40 && listings.length < limit; start += 10) {
+    const data = await fetchJson<{
+      data?: {
+        positions?: Array<{
+          name?: string;
+          locations?: string[];
+          postedTs?: number;
+          positionUrl?: string;
+        }>;
+      };
+    }>(
+      `https://careers.qualcomm.com/api/pcsx/search?domain=qualcomm.com&location=israel&sort_by=timestamp&start=${start}&num=10`,
+    );
+    const positions = data.data?.positions ?? [];
+    if (positions.length === 0) break;
+    for (const position of positions) {
+      if (listings.length >= limit) break;
+      const title = position.name?.trim();
+      const path = position.positionUrl;
+      if (!title || !path) continue;
+      const location = (position.locations ?? []).join("; ");
+      if (!/israel/i.test(location)) continue;
+      const link = path.startsWith("http") ? path : `https://careers.qualcomm.com${path}`;
+      if (seen.has(link)) continue;
+      const postedAt =
+        typeof position.postedTs === "number" ? new Date(position.postedTs * 1000).toISOString() : null;
+      const job = listing({
+        title,
+        company: "Qualcomm",
+        link,
+        location,
+        source: "qualcomm",
+        role: roleFromTitle(title, roles[0] ?? "AI Engineer"),
+        postedAt,
+        snippet: title,
+      });
+      if (!job) continue;
+      seen.add(link);
+      listings.push(job);
+    }
+  }
+  if (listings.length === 0) {
+    throw new Error("Qualcomm Israel careers search returned no job listings");
   }
   return listings;
 }

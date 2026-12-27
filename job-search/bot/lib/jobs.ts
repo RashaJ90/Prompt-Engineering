@@ -236,7 +236,7 @@ export function postedAgeHours(text: string | null | undefined, now = Date.now()
 }
 
 const TRACKING_PARAM =
-  /^(utm_|fbclid$|gclid$|gbraid$|wbraid$|msclkid$|mc_cid$|mc_eid$|igshid$|yclid$|_hsenc$|_hsmi$|mkt_tok$|vero_id$)/i;
+  /^(utm_|profile_type$|pid$|fbclid$|gclid$|gbraid$|wbraid$|msclkid$|mc_cid$|mc_eid$|igshid$|yclid$|_hsenc$|_hsmi$|mkt_tok$|vero_id$)/i;
 
 export function cleanListingUrl(raw: string): string | null {
   let url: URL;
